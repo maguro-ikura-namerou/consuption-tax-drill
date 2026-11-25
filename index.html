@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>消費税法 5問ドリル</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app" id="app">
+
+    <!-- ホーム -->
+    <section id="screen-home" class="screen" hidden>
+      <h1 class="app-title">消費税法 5問ドリル</h1>
+      <p class="notice" id="basis-notice">
+        問題は令和8年1月1日現在の法令（税務大学校講本 令和8年度版）を根拠としています。
+        2027年度（令和9年度）試験の適用法令基準日は未公表のため、全問「暫定」扱いです。
+      </p>
+
+      <dl class="stats">
+        <div class="stat"><dt>今日の問題数</dt><dd id="stat-today">-</dd></div>
+        <div class="stat"><dt>復習対象数</dt><dd id="stat-review">-</dd></div>
+        <div class="stat"><dt>未学習問題数</dt><dd id="stat-new">-</dd></div>
+        <div class="stat"><dt>連続学習日数</dt><dd id="stat-streak">-</dd></div>
+      </dl>
+
+      <p class="sub-info" id="today-info"></p>
+
+      <button type="button" class="btn btn-primary btn-large" id="btn-start">今日の5問を開始</button>
+
+      <div class="data-actions">
+        <button type="button" class="btn" id="btn-backup">学習履歴をバックアップ</button>
+        <button type="button" class="btn" id="btn-restore">学習履歴を復元</button>
+        <input type="file" id="file-restore" accept="application/json,.json" hidden>
+        <button type="button" class="btn btn-danger" id="btn-reset">学習履歴を初期化</button>
+      </div>
+      <p class="message" id="home-message" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- 問題 -->
+    <section id="screen-quiz" class="screen" hidden>
+      <div class="quiz-head">
+        <span class="progress" id="q-progress">1 / 5</span>
+        <span class="badge" id="q-status"></span>
+      </div>
+      <p class="category" id="q-category"></p>
+      <p class="question" id="q-text"></p>
+      <div class="choices" id="q-choices"></div>
+
+      <div class="feedback" id="q-feedback" hidden>
+        <p class="judge" id="q-judge"></p>
+        <p class="answer"><span class="label">正答</span><span id="q-answer"></span></p>
+        <p class="explanation" id="q-explanation"></p>
+        <div class="source">
+          <p><span class="label">根拠資料</span><span id="q-source"></span></p>
+          <p><span class="label">該当箇所</span><span id="q-location"></span></p>
+          <p><span class="label">法令等</span><span id="q-legal"></span></p>
+        </div>
+        <fieldset class="confidence">
+          <legend>この問題の理解度</legend>
+          <button type="button" class="btn conf" data-conf="understood">理解できた</button>
+          <button type="button" class="btn conf" data-conf="unsure">迷った</button>
+          <button type="button" class="btn conf" data-conf="not_understood">理解できなかった</button>
+        </fieldset>
+        <button type="button" class="btn btn-primary btn-large" id="btn-next" disabled>次へ</button>
+      </div>
+    </section>
+
+    <!-- 結果 -->
+    <section id="screen-result" class="screen" hidden>
+      <h2>今回の結果</h2>
+      <dl class="stats">
+        <div class="stat"><dt>正解数</dt><dd id="r-correct">-</dd></div>
+        <div class="stat"><dt>不正解数</dt><dd id="r-wrong">-</dd></div>
+        <div class="stat"><dt>迷った問題数</dt><dd id="r-unsure">-</dd></div>
+      </dl>
+      <h3>今回間違えた論点</h3>
+      <ul class="list" id="r-topics"></ul>
+      <h3>次回復習予定</h3>
+      <ul class="list" id="r-schedule"></ul>
+      <button type="button" class="btn btn-primary btn-large" id="btn-home">ホームへ戻る</button>
+    </section>
+
+    <!-- 読み込みエラー -->
+    <section id="screen-error" class="screen" hidden>
+      <h1 class="app-title">消費税法 5問ドリル</h1>
+      <p class="message error" id="error-text"></p>
+    </section>
+
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
