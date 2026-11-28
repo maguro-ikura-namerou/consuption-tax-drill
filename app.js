@@ -39,7 +39,18 @@ function formatDate(dateStr) {
 
 // ---------- 学習履歴 ----------
 function emptyHistory() {
-  return { schema: SCHEMA, items: {}, studyDates: [], today: { date: todayStr(), ids: [] } };
+  return { schema: SCHEMA, items: {}, studyDates: [], today: emptyToday() };
+}
+
+// 当日回答履歴：問題文・選択肢・解説は保存せず、questionIdで questions.json から引く
+function emptyToday(date = todayStr()) {
+  return { date, ids: [], answers: [] };
+}
+
+function validAnswer(a, date) {
+  return a && a.date === date && typeof a.questionId === 'string' &&
+    Number.isInteger(a.selectedAnswerIndex) && typeof a.isCorrect === 'boolean' &&
+    typeof a.confidence === 'string' && typeof a.answeredAt === 'string';
 }
 
 function loadHistory() {
@@ -60,7 +71,14 @@ function normalizeHistory(h) {
   const out = emptyHistory();
   out.items = h.items;
   out.studyDates = Array.isArray(h.studyDates) ? h.studyDates.filter((s) => typeof s === 'string') : [];
-  if (h.today && h.today.date === todayStr() && Array.isArray(h.today.ids)) out.today = h.today;
+  const t = todayStr();
+  if (h.today && h.today.date === t && Array.isArray(h.today.ids)) {
+    out.today = {
+      date: t,
+      ids: h.today.ids.filter((id) => typeof id === 'string'),
+      answers: Array.isArray(h.today.answers) ? h.today.answers.filter((a) => validAnswer(a, t)) : []
+    };
+  }
   return out;
 }
 
@@ -75,7 +93,8 @@ function saveHistory() {
 
 function rollToday() {
   const t = todayStr();
-  if (!store.today || store.today.date !== t) store.today = { date: t, ids: [] };
+  if (!store.today || store.today.date !== t) store.today = emptyToday(t);
+  if (!Array.isArray(store.today.answers)) store.today.answers = [];
 }
 
 // 回答結果から次回復習日を決める
@@ -88,7 +107,7 @@ function nextInterval(entry, correct, confidence) {
   return 3;
 }
 
-function recordAnswer(q, correct, confidence) {
+function recordAnswer(q, correct, confidence, selectedIndex) {
   const t = todayStr();
   const e = store.items[q.id] || {
     attempts: 0, correctCount: 0, wrongCount: 0, streak: 0,
@@ -107,6 +126,17 @@ function recordAnswer(q, correct, confidence) {
 
   rollToday();
   if (!store.today.ids.includes(q.id)) store.today.ids.push(q.id);
+  // その日の最初の回答だけを記録（問題文・解説は保存しない）
+  if (Number.isInteger(selectedIndex) && !store.today.answers.some((a) => a.questionId === q.id)) {
+    store.today.answers.push({
+      date: t,
+      questionId: q.id,
+      selectedAnswerIndex: selectedIndex,
+      isCorrect: correct,
+      confidence,
+      answeredAt: new Date().toISOString()
+    });
+  }
   if (!store.studyDates.includes(t)) store.studyDates.push(t);
   store.studyDates = store.studyDates.sort().slice(-400);
   saveHistory();
@@ -185,7 +215,19 @@ function homeStats() {
   }).length;
   const fresh = act.filter((q) => !store.items[q.id]).length;
   const todayCount = Math.min(SESSION_SIZE, act.length - [...done].filter((id) => act.some((q) => q.id === id)).length);
-  return { review, fresh, todayCount: Math.max(0, todayCount), doneCount: done.size, total: act.length };
+  const answers = todayAnswers();
+  const completed = answers.length > 0 && (answers.length >= SESSION_SIZE || todayCount <= 0);
+  return {
+    review, fresh, todayCount: Math.max(0, todayCount), doneCount: done.size, total: act.length,
+    completed, todayAnswered: answers.length, todayCorrect: answers.filter((a) => a.isCorrect).length
+  };
+}
+
+// 今日（端末の日付）に回答した記録だけを返す。前日分は表示しない。
+function todayAnswers() {
+  rollToday();
+  const t = todayStr();
+  return store.today.answers.filter((a) => a.date === t);
 }
 
 function studyStreak() {
@@ -199,7 +241,7 @@ function studyStreak() {
 
 // ---------- 画面 ----------
 function show(id) {
-  ['screen-home', 'screen-quiz', 'screen-result', 'screen-error'].forEach((s) => { $(s).hidden = s !== id; });
+  ['screen-home', 'screen-quiz', 'screen-result', 'screen-review', 'screen-error'].forEach((s) => { $(s).hidden = s !== id; });
   window.scrollTo(0, 0);
 }
 
@@ -216,7 +258,10 @@ function renderHome() {
   $('stat-new').textContent = `${s.fresh}問`;
   $('stat-streak').textContent = `${studyStreak()}日`;
   $('today-info').textContent = `全${s.total}問中、今日回答済み ${s.doneCount}問`;
+  $('today-done').hidden = !s.completed;
+  if (s.completed) $('today-correct').textContent = `今日の正解数 ${s.todayCorrect} / ${s.todayAnswered}問`;
   const btn = $('btn-start');
+  btn.classList.toggle('btn-primary', !s.completed);
   if (s.todayCount === 0) {
     btn.disabled = true;
     btn.textContent = '今日の問題はすべて回答済みです';
@@ -278,7 +323,7 @@ function answer(ci) {
   session.answered = true;
   const { q } = session.items[session.index];
   const correct = ci === q.answerIndex;
-  session.current = { q, correct };
+  session.current = { q, correct, selected: ci };
 
   document.querySelectorAll('#q-choices .choice').forEach((b) => {
     const idx = Number(b.dataset.choice);
@@ -309,8 +354,8 @@ function chooseConfidence(conf) {
 
 function next() {
   if (!session.answered || !session.confidence) return;
-  const { q, correct } = session.current;
-  const entry = recordAnswer(q, correct, session.confidence);
+  const { q, correct, selected } = session.current;
+  const entry = recordAnswer(q, correct, session.confidence, selected);
   session.results.push({ q, correct, confidence: session.confidence, nextReview: entry.nextReview });
   session.index += 1;
   if (session.index < session.items.length) renderQuestion();
@@ -348,6 +393,100 @@ function renderResult() {
   });
   session = null;
   show('screen-result');
+}
+
+// ---------- 今日の解説（閲覧専用：学習履歴は一切変更しない） ----------
+const REVIEW_FILTERS = {
+  all: () => true,
+  wrong: (a) => !a.isCorrect,
+  unsure: (a) => a.confidence === 'unsure'
+};
+
+function choiceText(q, i) {
+  const c = q.choices[i];
+  if (q.questionType === 'true_false') return c === '○' ? '○（正しい）' : '×（誤り）';
+  return c;
+}
+
+function el(tag, className, text) {
+  const n = document.createElement(tag);
+  if (className) n.className = className;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+function infoRow(label, value) {
+  const p = el('p', 'row');
+  p.append(el('span', 'label', label), el('span', 'value', value));
+  return p;
+}
+
+function reviewCard(a, no) {
+  const card = el('article', `review-card ${a.isCorrect ? 'is-ok' : 'is-ng'}`);
+  const q = questions.find((x) => x.id === a.questionId);
+  const head = el('div', 'review-head');
+  head.append(el('span', 'review-no', `問題${no}`), el('span', `judge-tag ${a.isCorrect ? 'ok' : 'ng'}`, a.isCorrect ? '正解' : '不正解'));
+  card.appendChild(head);
+  if (!q) {
+    card.appendChild(el('p', 'muted', `この問題（${a.questionId}）は現在の問題データにないため表示できません。`));
+    return card;
+  }
+  card.appendChild(el('p', 'category', `${q.category} ＞ ${q.subCategory}`));
+  card.appendChild(el('p', 'review-question', q.question));
+
+  const list = el('ul', `review-choices${q.questionType === 'true_false' ? ' tf' : ''}`);
+  q.choices.forEach((_, i) => {
+    const isAns = i === q.answerIndex;
+    const isMine = i === a.selectedAnswerIndex;
+    const li = el('li', `review-choice${isAns ? ' correct' : ''}${isMine && !isAns ? ' wrong' : ''}`);
+    li.appendChild(el('span', 'choice-text', choiceText(q, i)));
+    const tags = el('span', 'tags');
+    if (isMine) tags.appendChild(el('span', `tag ${isAns ? 'tag-ok' : 'tag-ng'}`, 'あなたの回答'));
+    if (isAns) tags.appendChild(el('span', 'tag tag-ok', '正解'));
+    li.appendChild(tags);
+    list.appendChild(li);
+  });
+  card.appendChild(list);
+
+  const sum = el('div', 'review-summary');
+  if (a.isCorrect) {
+    sum.appendChild(infoRow('結果', `あなたの回答「${choiceText(q, a.selectedAnswerIndex)}」は正答です`));
+  } else {
+    sum.appendChild(infoRow('あなたの回答', choiceText(q, a.selectedAnswerIndex)));
+    sum.appendChild(infoRow('正解', choiceText(q, q.answerIndex)));
+  }
+  sum.appendChild(infoRow('自信度', CONF_LABEL[a.confidence] || a.confidence));
+  card.appendChild(sum);
+
+  card.appendChild(el('p', 'explanation', q.explanation));
+  const src = el('div', 'source');
+  src.append(
+    infoRow('根拠資料', q.sourceTitle),
+    infoRow('該当箇所', q.sourceLocation),
+    infoRow('法令等', (q.legalBasis || []).join('、'))
+  );
+  card.appendChild(src);
+  return card;
+}
+
+function renderReview(filter = 'all') {
+  const all = todayAnswers(); // 読み取りのみ。saveHistory() は呼ばない
+  const counts = { all: all.length, wrong: all.filter(REVIEW_FILTERS.wrong).length, unsure: all.filter(REVIEW_FILTERS.unsure).length };
+  document.querySelectorAll('.review-filter').forEach((b) => {
+    const f = b.dataset.filter;
+    b.setAttribute('aria-pressed', String(f === filter));
+    b.textContent = `${b.dataset.label}（${counts[f]}）`;
+  });
+  const box = $('review-list');
+  box.textContent = '';
+  const shown = all.map((a, i) => ({ a, no: i + 1 })).filter(({ a }) => REVIEW_FILTERS[filter](a));
+  if (shown.length === 0) {
+    box.appendChild(el('p', 'empty', '該当する問題はありません'));
+  } else {
+    shown.forEach(({ a, no }) => box.appendChild(reviewCard(a, no)));
+  }
+  $('review-date').textContent = `${formatDate(todayStr())}に回答した問題`;
+  show('screen-review');
 }
 
 // ---------- バックアップ／復元／初期化 ----------
@@ -398,6 +537,11 @@ async function init() {
   $('btn-start').addEventListener('click', startSession);
   $('btn-next').addEventListener('click', next);
   $('btn-home').addEventListener('click', renderHome);
+  $('btn-result-review').addEventListener('click', () => renderReview('all'));
+  $('btn-home-review').addEventListener('click', () => renderReview('all'));
+  $('btn-review-home').addEventListener('click', renderHome);
+  $('btn-review-home-bottom').addEventListener('click', renderHome);
+  document.querySelectorAll('.review-filter').forEach((b) => b.addEventListener('click', () => renderReview(b.dataset.filter)));
   $('btn-backup').addEventListener('click', backup);
   $('btn-restore').addEventListener('click', () => $('file-restore').click());
   $('file-restore').addEventListener('change', (ev) => {

@@ -27,6 +27,12 @@
 
       <p class="sub-info" id="today-info"></p>
 
+      <div class="today-done" id="today-done" hidden>
+        <p class="today-done-title">今日は学習済み</p>
+        <p class="today-done-score" id="today-correct"></p>
+        <button type="button" class="btn btn-primary btn-large" id="btn-home-review">今日の解説を見る</button>
+      </div>
+
       <button type="button" class="btn btn-primary btn-large" id="btn-start">今日の5問を開始</button>
 
       <div class="data-actions">
@@ -79,7 +85,24 @@
       <ul class="list" id="r-topics"></ul>
       <h3>次回復習予定</h3>
       <ul class="list" id="r-schedule"></ul>
-      <button type="button" class="btn btn-primary btn-large" id="btn-home">ホームへ戻る</button>
+      <button type="button" class="btn btn-primary btn-large" id="btn-result-review">今日の解説を見る</button>
+      <button type="button" class="btn btn-large" id="btn-home">ホームへ戻る</button>
+    </section>
+
+    <!-- 今日の解説（閲覧専用・再回答なし） -->
+    <section id="screen-review" class="screen" hidden>
+      <div class="review-top">
+        <h2>今日の解説</h2>
+        <button type="button" class="btn btn-small" id="btn-review-home">ホームへ戻る</button>
+      </div>
+      <p class="sub-info" id="review-date"></p>
+      <div class="review-filters" role="group" aria-label="表示する問題の絞り込み">
+        <button type="button" class="btn review-filter" data-filter="all" data-label="すべて" aria-pressed="true">すべて</button>
+        <button type="button" class="btn review-filter" data-filter="wrong" data-label="間違い" aria-pressed="false">間違い</button>
+        <button type="button" class="btn review-filter" data-filter="unsure" data-label="迷った" aria-pressed="false">迷った</button>
+      </div>
+      <div class="review-list" id="review-list"></div>
+      <button type="button" class="btn btn-large" id="btn-review-home-bottom">ホームへ戻る</button>
     </section>
 
     <!-- 読み込みエラー -->
